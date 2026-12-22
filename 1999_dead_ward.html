@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>腐朽迴廊：1999 - DEAD WARD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #070a06;
+      --olive-fog: #1a2114;
+      --rust: #5c2a1a;
+      --sick-yellow: #b8c26e;
+      --blood: #7a1111;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-dark);
+      color: #c7cfa0;
+      font-family: 'Noto Serif TC', 'Share Tech Mono', serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 遊戲主容器與 CRT 像素化效果 */
+    #viewport-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      max-width: 1280px;
+      max-height: 820px;
+      background: #050704;
+      border: 2px solid #2b3320;
+      box-shadow: 0 0 60px rgba(0, 0, 0, 0.95), inset 0 0 80px rgba(10, 16, 8, 0.9);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #game-canvas {
+      width: 100%;
+      flex: 1;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: crosshair;
+      background: #0a0d08;
+    }
+
+    /* CRT 掃描線 */
+    .crt-scanlines {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      background: linear-gradient(
+        rgba(18, 22, 14, 0) 50%,
+        rgba(0, 0, 0, 0.28) 50%
+      );
+      background-size: 100% 4px;
+      opacity: 0.65;
+    }
+
+    /* 暗角與病態黃綠濾鏡 */
+    .vignette-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 11;
+      background: radial-gradient(
+        ellipse at center,
+        rgba(14, 18, 10, 0) 40%,
+        rgba(8, 12, 6, 0.68) 80%,
+        rgba(2, 4, 2, 0.96) 100%
+      );
+    }
+
+    /* 動態 VHS 顆粒雜訊 */
+    .noise-overlay {
+      position: absolute;
+      inset: -50%;
+      width: 200%;
+      height: 200%;
+      pointer-events: none;
+      z-index: 12;
+      opacity: 0.055;
+      background-image: repeating-radial-gradient(#c8d48c 0 0.0001%, #000 0 0.0002%);
+      background-size: 200px 200px;
+      animation: noiseShift 0.22s steps(2) infinite;
+    }
+
+    @keyframes noiseShift {
+      0% { transform: translate(0, 0); }
+      50% { transform: translate(-2%, 2%); }
+      100% { transform: translate(2%, -1%); }
+    }
+
+    /* 受傷紅血閃爍 */
+    #damage-flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 13;
+      background: radial-gradient(circle, rgba(120,0,0,0.05) 30%, rgba(160,12,12,0.85) 100%);
+      opacity: 0;
+      transition: opacity 0.12s ease-out;
+    }
+
+    /* 拾取物品微光 */
+    #pickup-flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 13;
+      background: rgba(185, 210, 110, 0.18);
+      opacity: 0;
+      transition: opacity 0.15s ease-out;
+    }
+
+    /* 準星 */
+    #crosshair {
+      position: absolute;
+      top: calc(50% - 56px);
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 14;
+      width: 20px;
+      height: 20px;
+      opacity: 0.72;
+    }
+
+    /* 底部生存恐怖 HUD */
+    #hud-bar {
+      height: 112px;
+      min-height: 112px;
+      background: linear-gradient(180deg, #161b12 0%, #0d110a 100%);
+      border-top: 3px solid #353f28;
+      box-shadow: inset 0 2px 10px rgba(0,0,0,0.9);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 18px;
+      gap: 14px;
+      font-family: 'Share Tech Mono', 'VT323', monospace;
+    }
+
+    .hud-panel {
+      background: #0a0d08;
+      border: 2px solid #2c3520;
+      box-shadow: inset 0 0 12px rgba(0,0,0,0.95);
+      border-radius: 6px;
+      padding: 6px 12px;
+      height: 88px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .mono-num {
+      font-family: 'VT323', 'Share Tech Mono', monospace;
+      letter-spacing: 1px;
+    }
+
+    /* 狀態覆蓋層 (開始/暫停/死亡/過關) */
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: radial-gradient(circle at center, rgba(16, 22, 12, 0.92) 0%, rgba(4, 6, 3, 0.98) 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .horror-btn {
+      background: linear-gradient(180deg, #27301c 0%, #141a0e 100%);
+      border: 2px solid #6b7843;
+      color: #d8e2a3;
+      padding: 12px 32px;
+      font-size: 1.2rem;
+      letter-spacing: 0.2em;
+      cursor: pointer;
+      border-radius: 4px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.8), inset 0 1px 0 rgba(220,235,160,0.2);
+      transition: all 0.15s ease;
+    }
+
+    .horror-btn:hover {
+      background: linear-gradient(180deg, #3a472a 0%, #1f2816 100%);
+      border-color: #b8c973;
+      color: #f4f8d8;
+      transform: translateY(-1px);
+      box-shadow: 0 0 24px rgba(155, 175, 85, 0.35);
+    }
+
+    .horror-btn:active {
+      transform: translateY(1px);
+    }
+
+    /* 恐怖標題閃爍 */
+    .flicker-title {
+      animation: textFlicker 4.5s infinite;
+    }
+
+    @keyframes textFlicker {
+      0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {
+        opacity: 1;
+        text-shadow: 0 0 18px rgba(165, 185, 85, 0.45), 2px 2px 0 #1e0808;
+      }
+      20%, 24%, 55% {
+        opacity: 0.42;
+        text-shadow: none;
+      }
+    }
+
+    /* 通知訊息 Toast */
+    #toast-msg {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      background: rgba(12, 16, 9, 0.88);
+      border: 1px solid #5c6b39;
+      color: #d8e29f;
+      padding: 6px 18px;
+      border-radius: 4px;
+      font-size: 0.95rem;
+      letter-spacing: 0.08em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    /* 體力條 */
+    .stamina-track {
+      width: 100%;
+      height: 6px;
+      background: #141810;
+      border: 1px solid #303a24;
+      border-radius: 2px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .stamina-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #5d6e35, #a9bc64);
+      width: 100%;
+      transition: width 0.08s linear;
+    }
+
+    /* 右上角音效與區域資訊 */
+    #top-bar {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      right: 14px;
+      z-index: 25;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+    #top-bar button {
+      pointer-events: auto;
+    }
+
+    @media (max-width: 768px) {
+      #hud-bar {
+        height: 98px;
+        min-height: 98px;
+        padding: 6px 8px;
+        gap: 6px;
+      }
+      .hud-panel {
+        padding: 4px 7px;
+        height: 78px;
+      }
+      #radio-panel {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="viewport-container">
+    <!-- 頂部狀態與音效按鈕 -->
+    <div id="top-bar">
+      <div class="bg-[#0a0d08]/80 border border-[#323d23] px-3 py-1 rounded text-xs md:text-sm tracking-widest text-[#b6c278]">
+        區域：<span id="sector-label">B1 廢棄診療廊</span>　|　出口鐵門：<span id="exit-status" class="text-[#c9a959]">已鎖定</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="audio-toggle-btn" class="bg-[#12170e]/90 hover:bg-[#1f2818] border border-[#4a5732] text-[#c7d38c] px-3 py-1 rounded text-xs tracking-wider cursor-pointer">
+          🔊 音效：開啟
+        </button>
+        <button id="pause-btn" class="hidden bg-[#12170e]/90 hover:bg-[#1f2818] border border-[#4a5732] text-[#c7d38c] px-3 py-1 rounded text-xs tracking-wider cursor-pointer">
+          ❚❚ 暫停
+        </button>
+      </div>
+    </div>
+
+    <!-- 中央浮動通知 -->
+    <div id="toast-msg">訊息</div>
+
+    <!-- Raycasting 渲染畫布 (低內部分辨率像素化) -->
+    <canvas id="game-canvas" width="420" height="240"></canvas>
+
+    <!-- 視覺濾鏡層 -->
+    <div class="crt-scanlines"></div>
+    <div class="vignette-overlay"></div>
+    <div class="noise-overlay"></div>
+    <div id="damage-flash"></div>
+    <div id="pickup-flash"></div>
+
+    <!-- 準星 -->
+    <svg id="crosshair" viewBox="0 0 24 24" fill="none" stroke="#c8d48c" stroke-width="1.5">
+      <line x1="12" y1="2" x2="12" y2="8" />
+      <line x1="12" y1="16" x2="12" y2="22" />
+      <line x1="2" y1="12" x2="8" y2="12" />
+      <line x1="16" y1="12" x2="22" y2="12" />
+      <circle cx="12" cy="12" r="1.2" fill="#c8d48c" />
+    </svg>
+
+    <!-- 底部生存恐怖 HUD -->
+    <div id="hud-bar">
+      <!-- 1. 生命狀態與心電圖 ECG -->
+      <div class="hud-panel flex-[1.3] min-w-[130px]">
+        <div class="flex justify-between items-baseline">
+          <span class="text-[11px] text-[#7c8a52] tracking-widest">生命體徵</span>
+          <span id="health-status" class="text-sm font-bold tracking-widest text-[#7ee063]">FINE</span>
+        </div>
+        <canvas id="ecg-canvas" width="160" height="32" class="w-full h-8 my-0.5 rounded bg-[#050804] border border-[#1f2917]"></canvas>
+        <div class="flex justify-between items-center text-xs">
+          <span id="health-num" class="mono-num text-xl text-[#d6e09f] leading-none">100%</span>
+          <div class="w-1/2">
+            <div class="stamina-track">
+              <div id="stamina-fill" class="stamina-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 武器與彈藥 -->
+      <div class="hud-panel flex-[1.2] min-w-[125px]">
+        <div class="flex justify-between items-center">
+          <span id="weapon-name" class="text-xs text-[#b8c47a] tracking-wider font-bold">生鏽手槍 [1]</span>
+          <span id="shotgun-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-[#2c331d] border border-[#5e6b3b] text-[#a5b565]">[2] 散彈</span>
+        </div>
+        <div class="flex items-baseline justify-between mt-1">
+          <div>
+            <span id="ammo-mag" class="mono-num text-4xl text-[#e2ecae] leading-none">12</span>
+            <span class="mono-num text-xl text-[#6e7a48]">/</span>
+            <span id="ammo-reserve" class="mono-num text-2xl text-[#9fa96a]">24</span>
+          </div>
+          <span id="reload-indicator" class="text-[11px] text-[#c76d44] hidden animate-pulse">裝填中...</span>
+        </div>
+        <div class="text-[10px] text-[#6d7a4a] mt-0.5">左鍵/空白鍵 射擊 | R 裝填</div>
+      </div>
+
+      <!-- 3. 靜電干擾無線電 (Silent Hill 致敬) -->
+      <div id="radio-panel" class="hud-panel flex-[0.9] min-w-[110px] items-center">
+        <div class="w-full flex justify-between text-[10px] text-[#7c8a52] tracking-widest mb-1">
+          <span>收音機</span>
+          <span id="radio-state" class="text-[#8a995c]">靜音</span>
+        </div>
+        <canvas id="radio-canvas" width="100" height="32" class="w-full h-8 rounded bg-[#050804] border border-[#242e1b]"></canvas>
+        <div class="text-[10px] text-[#5e6b3d] mt-1">接近敵人產生雜訊</div>
+      </div>
+
+      <!-- 4. 擊殺數與目標 -->
+      <div class="hud-panel flex-[0.8] min-w-[90px] items-center text-center">
+        <span class="text-[11px] text-[#7c8a52] tracking-widest">已清除</span>
+        <div class="mono-num text-4xl text-[#d9e29e] leading-tight">
+          <span id="kill-count">0</span><span class="text-xl text-[#6e7a48]">/<span id="kill-goal">6</span></span>
+        </div>
+        <span class="text-[10px] text-[#9b6a48] tracking-wider" id="wave-label">波次 1</span>
+      </div>
+    </div>
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="overlay-screen">
+      <p class="text-xs tracking-[0.4em] text-[#7d8b54] mb-2">1999 . 10 . 24 // 地下第三診療棟</p>
+      <h1 class="flicker-title text-5xl md:text-6xl font-black tracking-[0.18em] text-[#d5df9b] mb-2">
+        腐朽迴廊：1999
+      </h1>
+      <p class="text-sm md:text-base tracking-[0.35em] text-[#9aa668] mb-8">
+        DEAD WARD — 生鏽與迷霧的地下診所
+      </p>
+
+      <div class="max-w-md w-full bg-[#0b0f08]/90 border border-[#323d23] rounded-md p-4 mb-7 text-left text-xs md:text-sm text-[#adb97a] space-y-1.5 leading-relaxed">
+        <div class="text-[#d2dc98] font-bold tracking-widest mb-2 border-b border-[#28311c] pb-1">操作說明</div>
+        <p><span class="text-[#e0eaab]">WASD / 方向鍵</span>：移動與轉向　<span class="text-[#e0eaab]">Shift</span>：衝刺</p>
+        <p><span class="text-[#e0eaab]">滑鼠移動</span>：自由視角（點擊畫面進入，ESC 釋放）</p>
+        <p><span class="text-[#e0eaab]">左鍵 / 空白鍵</span>：射擊　<span class="text-[#e0eaab]">R 鍵</span>：裝填子彈　<span class="text-[#e0eaab]">1 / 2</span>：切換武器</p>
+        <p class="text-[#9e7d47] pt-1">提示：清除指定數量的殭屍後，走廊深處的「鐵鏽出口門」將會解鎖。</p>
+      </div>
+
+      <button id="start-btn" class="horror-btn">
+        進入診療棟
+      </button>
+    </div>
+
+    <!-- 暫停畫面 -->
+    <div id="pause-screen" class="overlay-screen hidden">
+      <h2 class="text-4xl font-bold tracking-[0.25em] text-[#d4de99] mb-4">暫停中</h2>
+      <p class="text-sm text-[#95a162] mb-6 tracking-widest">點擊下方按鈕繼續探索這座腐朽的診所</p>
+      <div class="flex gap-4">
+        <button id="resume-btn" class="horror-btn">繼續遊戲</button>
+        <button id="restart-from-pause-btn" class="horror-btn border-[#6b392c] text-[#d9a796]">重新開始</button>
+      </div>
+    </div>
+
+    <!-- 死亡畫面 -->
+    <div id="gameover-screen" class="overlay-screen hidden">
+      <h2 class="text-5xl font-black tracking-[0.2em] text-[#9e2525] mb-3" style="text-shadow: 0 0 25px rgba(160,20,20,0.65);">
+        你 已 死 亡
+      </h2>
+      <p class="text-sm tracking-[0.3em] text-[#a38b7c] mb-6">意識被濃霧與鐵鏽吞噬...</p>
+      <div class="bg-[#120b09]/90 border border-[#4a201b] rounded px-8 py-4 mb-7 text-sm text-[#c7b3a4] space-y-1">
+        <p>到達區域：<span id="final-sector" class="text-[#e0d2b0]">B1</span></p>
+        <p>清除殭屍：<span id="final-kills" class="text-[#e0d2b0]">0</span> 隻</p>
+      </div>
+      <button id="retry-btn" class="horror-btn border-[#7d362c] text-[#e0b8ab]">
+        重新開始
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 《腐朽迴廊：1999 (DEAD WARD)》
+     * 經典 DOOM 2.5D Raycasting 引擎 + 2000年初心理恐怖生存氛圍
+     * =========================================================================
+     */
+
+    // --- 遊戲畫布與渲染參數 ---
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const INTERNAL_W = 420;
+    const INTERNAL_H = 240;
+    canvas.width = INTERNAL_W;
+    canvas.height = INTERNAL_H;
+
+    // HUD Canvas
+    const ecgCanvas = document.getElementById('ecg-canvas');
+    const ecgCtx = ecgCanvas.getContext('2d');
+    const radioCanvas = document.getElementById('radio-canvas');
+    const radioCtx = radioCanvas.getContext('2d');
+
+    // UI 元素參考
+    const ui = {
+      startScreen: document.getElementById('start-screen'),
+      pauseScreen: document.getElementById('pause-screen'),
+      gameoverScreen: document.getElementById('gameover-screen'),
+      pauseBtn: document.getElementById('pause-btn'),
+      audioBtn: document.getElementById('audio-toggle-btn'),
+      healthStatus: document.getElementById('health-status'),
+      healthNum: document.getElementById('health-num'),
+      staminaFill: document.getElementById('stamina-fill'),
+      weaponName: document.getElementById('weapon-name'),
+      shotgunBadge: document.getElementById('shotgun-badge'),
+      ammoMag: document.getElementById('ammo-mag'),
+      ammoReserve: document.getElementById('ammo-reserve'),
+      reloadIndicator: document.getElementById('reload-indicator'),
+      radioState: document.getElementById('radio-state'),
+      killCount: document.getElementById('kill-count'),
+      killGoal: document.getElementById('kill-goal'),
+      waveLabel: document.getElementById('wave-label'),
+      sectorLabel: document.getElementById('sector-label'),
+      exitStatus: document.getElementById('exit-status'),
+      damageFlash: document.getElementById('damage-flash'),
+      pickupFlash: document.getElementById('pickup-flash'),
+      toast: document.getElementById('toast-msg'),
+      finalSector: document.getElementById('final-sector'),
+      finalKills: document.getElementById('final-kills'),
+    };
+
+    // --- 地圖定義 (16x16 廢棄地下診所迷宮) ---
+    // 0: 空地, 1: 剝落病態綠磁磚牆, 2: 生鏽鐵網牆, 3: 血污混凝土牆, 4: 出口鐵門
+    const MAP_SIZE = 16;
+    const baseMaps = [
+      [
+        [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+        [1,0,0,0,0,0,1,0,0,0,0,0,0,0,4,1],
+        [1,0,2,2,0,0,1,0,3,3,0,0,2,0,0,1],
+        [1,0,2,0,0,0,0,0,0,3,0,0,2,0,0,1],
+        [1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+        [1,1,0,1,1,1,0,2,2,0,1,1,1,0,1,1],
+        [1,0,0,0,0,0,0,2,0,0,0,0,1,0,0,1],
+        [1,0,3,0,0,0,0,0,0,0,3,0,0,0,0,1],
+        [1,0,3,0,1,1,0,0,0,0,3,0,2,2,0,1],
+        [1,0,0,0,1,0,0,0,1,0,0,0,2,0,0,1],
+        [1,0,2,0,0,0,0,1,1,1,0,0,0,0,0,1],
+        [1,0,2,0,0,3,0,0,0,0,0,3,0,0,0,1],
+        [1,0,0,0,0,3,0,0,0,0,0,3,0,1,0,1],
+        [1,0,1,0,0,0,0,2,0,0,0,0,0,1,0,1],
+        [1,0,1,0,0,0,0,2,0,0,0,0,0,0,0,1],
+        [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      ],
+      [
+        [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3],
+        [3,0,0,0,0,0,0,0,2,0,0,0,0,0,4,3],
+        [3,0,1,1,0,1,0,0,2,0,1,1,1,0,0,3],
+        [3,0,1,0,0,1,0,0,0,0,0,0,1,0,0,3],
+        [3,0,0,0,0,0,0,3,3,0,0,0,0,0,0,3],
+        [3,0,2,0,1,0,0,3,0,0,2,0,1,1,0,3],
+        [3,0,2,0,1,0,0,0,0,0,2,0,0,0,0,3],
+        [3,0,0,0,0,0,1,1,0,0,0,0,3,0,0,3],
+        [3,1,1,0,0,0,1,0,0,1,1,0,3,0,0,3],
+        [3,0,0,0,2,0,0,0,0,0,1,0,0,0,0,3],
+        [3,0,3,0,2,2,0,0,3,0,0,0,2,0,0,3],
+        [3,0,3,0,0,0,0,0,3,0,0,0,2,0,0,3],
+        [3,0,0,0,1,0,0,0,0,0,1,0,0,0,0,3],
+        [3,0,1,1,1,0,2,2,0,0,1,0,3,0,0,3],
+        [3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3],
+        [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3],
+      ]
+    ];
+
+    let worldMap = [];
+    const sectorNames = [
+      'B1 廢棄診療廊',
+      'B2 地下停屍間',
+      'B3 隔離實驗區',
+      'B4 腐朽鍋爐房'
+    ];
+
+    // --- Web Audio API 程序化音效合成器 ---
+    class HorrorAudio {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.droneGain = null;
+        this.staticGain = null;
+        this.initialized = false;
+      }
+
+      init() {
+        if (this.initialized) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+        this.setupAmbientDrone();
+        this.setupStaticRadio();
+        this.initialized = true;
+      }
+
+      toggle() {
+        this.enabled = !this.enabled;
+        if (this.droneGain) {
+          this.droneGain.gain.setTargetAtTime(this.enabled ? 0.14 : 0, this.ctx.currentTime, 0.2);
+        }
+        if (!this.enabled && this.staticGain) {
+          this.staticGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
+        }
+        return this.enabled;
+      }
+
+      resume() {
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      // 工業風低頻環境底噪
+      setupAmbientDrone() {
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        this.droneGain = this.ctx.createGain();
+
+        osc1.type = 'sawtooth';
+        osc1.frequency.value = 42;
+        osc2.type = 'triangle';
+        osc2.frequency.value = 61.5;
+
+        filter.type = 'lowpass';
+        filter.frequency.value = 135;
+
+        this.droneGain.gain.value = this.enabled ? 0.12 : 0;
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(this.droneGain);
+        this.droneGain.connect(this.ctx.destination);
+
+        osc1.start();
+        osc2.start();
+      }
+
+      // Silent Hill 靜電收音機干擾
+      setupStaticRadio() {
+        const bufferSize = this.ctx.sampleRate * 2;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        noise.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1800;
+        filter.Q.value = 1.8;
+
+        this.staticGain = this.ctx.createGain();
+        this.staticGain.gain.value = 0;
+
+        noise.connect(filter);
+        filter.connect(this.staticGain);
+        this.staticGain.connect(this.ctx.destination);
+        noise.start();
+      }
+
+      setRadioIntensity(val) {
+        if (!this.initialized || !this.staticGain) return;
+        const target = this.enabled ? Math.min(0.18, Math.max(0, val * 0.16)) : 0;
+        this.staticGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+      }
+
+      playGunshot(isShotgun = false) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // 爆裂白噪音
+        const dur = isShotgun ? 0.36 : 0.18;
+        const bufSize = Math.floor(this.ctx.sampleRate * dur);
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.25));
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(isShotgun ? 1400 : 2200, now);
+        filter.frequency.exponentialRampToValueAtTime(180, now + dur);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(isShotgun ? 0.45 : 0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        src.start(now);
+
+        // 低頻衝擊
+        const osc = this.ctx.createOscillator();
+        const og = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isShotgun ? 120 : 170, now);
+        osc.frequency.exponentialRampToValueAtTime(30, now + 0.14);
+        og.gain.setValueAtTime(isShotgun ? 0.5 : 0.3, now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(og);
+        og.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+      }
+
+      playEmptyClick() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(900, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.04);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.05);
+      }
+
+      playReload() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [0, 0.22].forEach((offset, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(idx === 0 ? 420 : 620, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(160, now + offset + 0.07);
+          gain.gain.setValueAtTime(0.08, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.08);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.09);
+        });
+      }
+
+      playZombieHit() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.12);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+      }
+
+      playZombieGroan() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(75 + Math.random() * 20, now);
+        osc.frequency.linearRampToValueAtTime(52, now + 0.45);
+        filter.type = 'lowpass';
+        filter.frequency.value = 260;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.11, now + 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.52);
+      }
+
+      playStep() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(75 + Math.random() * 15, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.08);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      }
+
+      playPickup() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.setValueAtTime(760, now + 0.08);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      }
+    }
+
+    const audio = new HorrorAudio();
+
+    // --- 程序化生成像素貼圖 (64x64 病態黃綠/鐵鏽/血污) ---
+    const TEX_SIZE = 64;
+    const wallTextures = {};
+
+    function createOffscreen(w, h) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return c;
+    }
+
+    function generateWallTextures() {
+      // 1: 剝落病態綠磁磚牆
+      const t1 = createOffscreen(TEX_SIZE, TEX_SIZE);
+      const x1 = t1.getContext('2d');
+      x1.fillStyle = '#39422b';
+      x1.fillRect(0, 0, 64, 64);
+      for (let y = 0; y < 64; y += 16) {
+        for (let x = 0; x < 64; x += 16) {
+          const shade = 48 + Math.floor(Math.random() * 18);
+          x1.fillStyle = `rgb(${shade}, ${shade + 9}, ${shade - 12})`;
+          x1.fillRect(x + 1, y + 1, 14, 14);
+        }
+      }
+      // 污垢與水漬
+      for (let i = 0; i < 40; i++) {
+        x1.fillStyle = i % 3 === 0 ? 'rgba(30,22,12,0.35)' : 'rgba(18,24,12,0.28)';
+        x1.fillRect(Math.random() * 64, Math.random() * 64, 2 + Math.random() * 6, 4 + Math.random() * 14);
+      }
+      // 下方鐵鏽踢腳板
+      x1.fillStyle = '#2e2116';
+      x1.fillRect(0, 52, 64, 12);
+      wallTextures[1] = t1;
+
+      // 2: 生鏽鐵網/金屬牆
+      const t2 = createOffscreen(TEX_SIZE, TEX_SIZE);
+      const x2 = t2.getContext('2d');
+      x2.fillStyle = '#27241c';
+      x2.fillRect(0, 0, 64, 64);
+      x2.fillStyle = '#473021';
+      for (let i = 0; i < 64; i += 8) {
+        x2.fillRect(i, 0, 2, 64);
+        x2.fillRect(0, i, 64, 2);
+      }
+      // 鐵鏽斑塊
+      for (let i = 0; i < 35; i++) {
+        x2.fillStyle = 'rgba(110, 48, 22, 0.35)';
+        x2.fillRect(Math.random() * 60, Math.random() * 60, 4 + Math.random() * 8, 4 + Math.random() * 8);
+      }
+      wallTextures[2] = t2;
+
+      // 3: 血污混凝土牆
+      const t3 = createOffscreen(TEX_SIZE, TEX_SIZE);
+      const x3 = t3.getContext('2d');
+      x3.fillStyle = '#33382c';
+      x3.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 120; i++) {
+        x3.fillStyle = Math.random() > 0.5 ? 'rgba(20,24,16,0.35)' : 'rgba(65,70,52,0.28)';
+        x3.fillRect(Math.random() * 64, Math.random() * 64, 3, 3);
+      }
+      // 血跡拖痕
+      x3.fillStyle = 'rgba(98, 16, 14, 0.72)';
+      x3.fillRect(14, 20, 12, 10);
+      x3.fillRect(17, 28, 3, 18);
+      x3.fillRect(22, 26, 2, 24);
+      x3.fillRect(42, 34, 8, 6);
+      wallTextures[3] = t3;
+
+      // 4: 出口鐵門
+      const t4 = createOffscreen(TEX_SIZE, TEX_SIZE);
+      const x4 = t4.getContext('2d');
+      x4.fillStyle = '#2d3326';
+      x4.fillRect(0, 0, 64, 64);
+      x4.strokeStyle = '#6c7a49';
+      x4.lineWidth = 4;
+      x4.strokeRect(4, 4, 56, 56);
+      x4.fillStyle = '#4f5e32';
+      x4.fillRect(14, 14, 36, 14);
+      x4.fillStyle = '#b9c96b';
+      x4.font = 'bold 10px monospace';
+      x4.fillText('EXIT', 20, 24);
+      x4.fillStyle = '#402618';
+      x4.fillRect(46, 36, 6, 10);
+      wallTextures[4] = t4;
+    }
+
+    // --- 遊戲狀態 ---
+    const state = {
+      running: false,
+      paused: false,
+      gameOver: false,
+      pointerLocked: false,
+      wave: 1,
+      kills: 0,
+      killGoal: 6,
+      exitUnlocked: false,
+      time: 0,
+      flickerLight: 1.0,
+      muzzleFlash: 0,
+      shake: 0,
+      toastTimer: 0,
+    };
+
+    const player = {
+      x: 2.5,
+      y: 13.5,
+      dirX: 1,
+      dirY: 0,
+      planeX: 0,
+      planeY: 0.66,
+      health: 100,
+      stamina: 100,
+      bobPhase: 0,
+      stepTimer: 0,
+      weapon: 1, // 1: 手槍, 2: 散彈槍
+      hasShotgun: false,
+      ammo: {
+        1: { mag: 12, maxMag: 12, reserve: 36, fireDelay: 0.24, damage: 34, spread: 0.05 },
+        2: { mag: 6, maxMag: 6, reserve: 12, fireDelay: 0.65, damage: 85, spread: 0.14 }
+      },
+      fireTimer: 0,
+      reloadTimer: 0,
+      recoil: 0,
+    };
+
+    const keys = {};
+    let enemies = [];
+    let items = [];
+    let particles = [];
+
+    function showToast(msg, duration = 2.6) {
+      ui.toast.textContent = msg;
+      ui.toast.style.opacity = '1';
+      state.toastTimer = duration;
+    }
+
+    // --- 地圖與波次初始化 ---
+    function loadLevel(wave) {
+      const idx = (wave - 1) % baseMaps.length;
+      worldMap = baseMaps[idx].map(row => [...row]);
+      state.wave = wave;
+      state.exitUnlocked = false;
+      state.killGoal = 5 + wave * 2;
+      state.kills = 0;
+
+      player.x = 1.5;
+      player.y = 14.2;
+      player.dirX = 0.707;
+      player.dirY = -0.707;
+      player.planeX = 0.46;
+      player.planeY = 0.46;
+
+      enemies = [];
+      items = [];
+      particles = [];
+
+      // 產生殭屍
+      const spawnPoints = findEmptySpots(state.killGoal + 2, 4.5);
+      for (let i = 0; i < Math.min(spawnPoints.length, state.killGoal + 1); i++) {
+        const pt = spawnPoints[i];
+        enemies.push({
+          x: pt.x,
+          y: pt.y,
+          hp: 60 + wave * 15,
+          maxHp: 60 + wave * 15,
+          speed: 0.9 + Math.min(0.8, wave * 0.12) + Math.random() * 0.25,
+          state: 'walk', // walk, hurt, dead
+          hurtTimer: 0,
+          deadTimer: 0,
+          attackCooldown: 0,
+          groanTimer: 2 + Math.random() * 5,
+          animPhase: Math.random() * Math.PI * 2,
+          variant: Math.random() > 0.5 ? 0 : 1
+        });
+      }
+
+      // 產生物品 (彈藥盒、急救噴霧、散彈槍)
+      const itemSpots = findEmptySpots(6, 3.0);
+      itemSpots.forEach((pt, i) => {
+        if (i === 0 && !player.hasShotgun) {
+          items.push({ x: pt.x, y: pt.y, type: 'shotgun', bob: Math.random() * 6 });
+        } else if (i % 2 === 0) {
+          items.push({ x: pt.x, y: pt.y, type: 'ammo', bob: Math.random() * 6 });
+        } else {
+          items.push({ x: pt.x, y: pt.y, type: 'med', bob: Math.random() * 6 });
+        }
+      });
+
+      ui.sectorLabel.textContent = sectorNames[(wave - 1) % sectorNames.length];
+      ui.waveLabel.textContent = `波次 ${wave}`;
+      ui.exitStatus.textContent = '已鎖定';
+      ui.exitStatus.className = 'text-[#c9a959]';
+      updateHUD();
+      showToast(`進入 ${ui.sectorLabel.textContent} — 清除 ${state.killGoal} 隻殭屍`, 3.2);
+    }
+
+    function findEmptySpots(count, minDistFromPlayer) {
+      const spots = [];
+      let attempts = 0;
+      while (spots.length < count && attempts < 400) {
+        attempts++;
+        const x = 1 + Math.floor(Math.random() * (MAP_SIZE - 2)) + 0.5;
+        const y = 1 + Math.floor(Math.random() * (MAP_SIZE - 2)) + 0.5;
+        if (worldMap[Math.floor(y)][Math.floor(x)] !== 0) continue;
+        const dist = Math.hypot(x - player.x, y - player.y);
+        if (dist < minDistFromPlayer) continue;
+        if (spots.some(s => Math.hypot(s.x - x, s.y - y) < 1.8)) continue;
+        spots.push({ x, y });
+      }
+      return spots;
+    }
+
+    function resetGame() {
+      player.health = 100;
+      player.stamina = 100;
+      player.weapon = 1;
+      player.hasShotgun = false;
+      player.ammo = {
+        1: { mag: 12, maxMag: 12, reserve: 36, fireDelay: 0.24, damage: 34, spread: 0.05 },
+        2: { mag: 6, maxMag: 6, reserve: 12, fireDelay: 0.65, damage: 85, spread: 0.14 }
+      };
+      player.reloadTimer = 0;
+      player.fireTimer = 0;
+      player.recoil = 0;
+      state.gameOver = false;
+      state.paused = false;
+      ui.shotgunBadge.classList.add('hidden');
+      loadLevel(1);
+    }
+
+    // --- 玩家控制與輸入 ---
+    function rotatePlayer(angle) {
+      const oldDirX = player.dirX;
+      player.dirX = player.dirX * Math.cos(angle) - player.dirY * Math.sin(angle);
+      player.dirY = oldDirX * Math.sin(angle) + player.dirY * Math.cos(angle);
+      const oldPlaneX = player.planeX;
+      player.planeX = player.planeX * Math.cos(angle) - player.planeY * Math.sin(angle);
+      player.planeY = oldPlaneX * Math.sin(angle) + player.planeY * Math.cos(angle);
+    }
+
+    function tryMove(dx, dy) {
+      const margin = 0.25;
+      const nx = player.x + dx;
+      const ny = player.y + dy;
+      const cellX = worldMap[Math.floor(player.y)][Math.floor(nx + (dx > 0 ? margin : -margin))];
+      if (cellX === 0 || (cellX === 4 && state.exitUnlocked)) {
+        player.x = nx;
+      }
+      const cellY = worldMap[Math.floor(ny + (dy > 0 ? margin : -margin))][Math.floor(player.x)];
+      if (cellY === 0 || (cellY === 4 && state.exitUnlocked)) {
+        player.y = ny;
+      }
+
+      // 檢查是否踏入出口
+      if (worldMap[Math.floor(player.y)][Math.floor(player.x)] === 4 && state.exitUnlocked) {
+        audio.playPickup();
+        loadLevel(state.wave + 1);
+      }
+    }
+
+    function triggerShoot() {
+      if (!state.running || state.paused || state.gameOver) return;
+      if (player.fireTimer > 0 || player.reloadTimer > 0) return;
+
+      const w = player.ammo[player.weapon];
+      if (w.mag <= 0) {
+        audio.playEmptyClick();
+        if (w.reserve > 0) startReload();
+        return;
+      }
+
+      w.mag--;
+      player.fireTimer = w.fireDelay;
+      player.recoil = player.weapon === 2 ? 1.0 : 0.65;
+      state.muzzleFlash = player.weapon === 2 ? 0.14 : 0.08;
+      state.shake = Math.max(state.shake, player.weapon === 2 ? 7 : 3);
+      audio.playGunshot(player.weapon === 2);
+
+      // Hitscan 射線檢測敵人
+      let hitEnemy = null;
+      let closestDist = 14;
+      for (const e of enemies) {
+        if (e.state === 'dead') continue;
+        const vx = e.x - player.x;
+        const vy = e.y - player.y;
+        const dist = Math.hypot(vx, vy);
+        if (dist > closestDist) continue;
+        const dot = (vx / dist) * player.dirX + (vy / dist) * player.dirY;
+        const angleDiff = Math.acos(Math.min(1, Math.max(-1, dot)));
+        const hitCone = (w.spread + 0.18 / Math.max(0.8, dist));
+        if (angleDiff < hitCone && hasLineOfSight(player.x, player.y, e.x, e.y)) {
+          closestDist = dist;
+          hitEnemy = e;
+        }
+      }
+
+      if (hitEnemy) {
+        hitEnemy.hp -= w.damage;
+        hitEnemy.hurtTimer = 0.16;
+        audio.playZombieHit();
+        // 產生噴血粒子
+        for (let i = 0; i < (player.weapon === 2 ? 12 : 6); i++) {
+          particles.push({
+            x: INTERNAL_W / 2 + (Math.random() - 0.5) * 28,
+            y: INTERNAL_H / 2 + (Math.random() - 0.5) * 24,
+            vx: (Math.random() - 0.5) * 140,
+            vy: (Math.random() - 0.8) * 120,
+            life: 0.3 + Math.random() * 0.25,
+            color: i % 2 === 0 ? '#7a1111' : '#4a0909'
+          });
+        }
+
+        if (hitEnemy.hp <= 0) {
+          hitEnemy.state = 'dead';
+          hitEnemy.deadTimer = 0;
+          state.kills++;
+          if (state.kills >= state.killGoal && !state.exitUnlocked) {
+            state.exitUnlocked = true;
+            ui.exitStatus.textContent = '已解鎖';
+            ui.exitStatus.className = 'text-[#89e06c] animate-pulse';
+            showToast('鐵鏽出口門已解鎖！前往尋找 [EXIT]', 3.5);
+          }
+        }
+      }
+      updateHUD();
+    }
+
+    function startReload() {
+      const w = player.ammo[player.weapon];
+      if (player.reloadTimer > 0 || w.mag >= w.maxMag || w.reserve <= 0) return;
+      player.reloadTimer = player.weapon === 2 ? 1.15 : 0.85;
+      audio.playReload();
+      ui.reloadIndicator.classList.remove('hidden');
+    }
+
+    function hasLineOfSight(x1, y1, x2, y2) {
+      const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) * 5);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const cx = Math.floor(x1 + (x2 - x1) * t);
+        const cy = Math.floor(y1 + (y2 - y1) * t);
+        if (worldMap[cy] && worldMap[cy][cx] > 0 && worldMap[cy][cx] !== 4) return false;
+      }
+      return true;
+    }
+
+    // --- 主更新迴圈 ---
+    function update(dt) {
+      state.time += dt;
+
+      if (state.toastTimer > 0) {
+        state.toastTimer -= dt;
+        if (state.toastTimer <= 0) ui.toast.style.opacity = '0';
+      }
+
+      // 日光燈動態閃爍效果
+      if (Math.random() < 0.04) {
+        state.flickerLight = 0.62 + Math.random() * 0.35;
+      } else {
+        state.flickerLight += (1.0 - state.flickerLight) * dt * 8;
+      }
+
+      if (state.muzzleFlash > 0) state.muzzleFlash = Math.max(0, state.muzzleFlash - dt);
+      if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 22);
+      if (player.fireTimer > 0) player.fireTimer = Math.max(0, player.fireTimer - dt);
+      if (player.recoil > 0) player.recoil = Math.max(0, player.recoil - dt * 5.5);
+
+      // 裝填邏輯
+      if (player.reloadTimer > 0) {
+        player.reloadTimer -= dt;
+        if (player.reloadTimer <= 0) {
+          const w = player.ammo[player.weapon];
+          const needed = w.maxMag - w.mag;
+          const load = Math.min(needed, w.reserve);
+          w.mag += load;
+          w.reserve -= load;
+          ui.reloadIndicator.classList.add('hidden');
+          updateHUD();
+        }
+      }
+
+      // 移動與衝刺
+      const sprinting = (keys['ShiftLeft'] || keys['ShiftRight']) && player.stamina > 5;
+      const moveSpeed = (sprinting ? 4.3 : 2.5) * dt;
+      const rotSpeed = 2.4 * dt;
+      let moving = false;
+
+      if (keys['KeyW'] || keys['ArrowUp']) {
+        tryMove(player.dirX * moveSpeed, player.dirY * moveSpeed);
+        moving = true;
+      }
+      if (keys['KeyS'] || keys['ArrowDown']) {
+        tryMove(-player.dirX * moveSpeed, -player.dirY * moveSpeed);
+        moving = true;
+      }
+      if (keys['KeyA']) {
+        tryMove(-player.planeX * moveSpeed * 0.85, -player.planeY * moveSpeed * 0.85);
+        moving = true;
+      }
+      if (keys['KeyD']) {
+        tryMove(player.planeX * moveSpeed * 0.85, player.planeY * moveSpeed * 0.85);
+        moving = true;
+      }
+      if (keys['ArrowLeft']) rotatePlayer(-rotSpeed);
+      if (keys['ArrowRight']) rotatePlayer(rotSpeed);
+
+      if (moving) {
+        player.bobPhase += dt * (sprinting ? 14 : 9);
+        player.stepTimer -= dt;
+        if (player.stepTimer <= 0) {
+          audio.playStep();
+          player.stepTimer = sprinting ? 0.28 : 0.44;
+        }
+        if (sprinting) {
+          player.stamina = Math.max(0, player.stamina - dt * 28);
+        }
+      } else {
+        player.bobPhase *= 0.9;
+      }
+      if (!sprinting) {
+        player.stamina = Math.min(100, player.stamina + dt * 16);
+      }
+
+      // 拾取道具
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        it.bob += dt * 4;
+        if (Math.hypot(it.x - player.x, it.y - player.y) < 0.75) {
+          if (it.type === 'med') {
+            player.health = Math.min(100, player.health + 40);
+            showToast('取得急救噴霧 (HP +40)');
+          } else if (it.type === 'ammo') {
+            player.ammo[1].reserve += 16;
+            player.ammo[2].reserve += 6;
+            showToast('取得生鏽彈藥盒');
+          } else if (it.type === 'shotgun') {
+            player.hasShotgun = true;
+            player.weapon = 2;
+            player.ammo[2].reserve += 8;
+            ui.shotgunBadge.classList.remove('hidden');
+            showToast('取得老舊散彈槍！按 1 / 2 切換武器');
+          }
+          audio.playPickup();
+          ui.pickupFlash.style.opacity = '1';
+          setTimeout(() => { ui.pickupFlash.style.opacity = '0'; }, 120);
+          items.splice(i, 1);
+          updateHUD();
+        }
+      }
+
+      // 更新敵人 AI 與收音機靜電距離
+      let nearestEnemyDist = 999;
+      for (const e of enemies) {
+        if (e.state === 'dead') {
+          e.deadTimer += dt;
+          continue;
+        }
+        if (e.hurtTimer > 0) e.hurtTimer -= dt;
+        if (e.attackCooldown > 0) e.attackCooldown -= dt;
+
+        const dx = player.x - e.x;
+        const dy = player.y - e.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < nearestEnemyDist) nearestEnemyDist = dist;
+
+        e.groanTimer -= dt;
+        if (e.groanTimer <= 0 && dist < 8) {
+          audio.playZombieGroan();
+          e.groanTimer = 3.5 + Math.random() * 4;
+        }
+
+        if (dist > 0.78 && dist < 11) {
+          e.animPhase += dt * 6;
+          const step = e.speed * dt;
+          const nx = e.x + (dx / dist) * step;
+          const ny = e.y + (dy / dist) * step;
+          if (worldMap[Math.floor(e.y)][Math.floor(nx)] === 0) e.x = nx;
+          if (worldMap[Math.floor(ny)][Math.floor(e.x)] === 0) e.y = ny;
+        } else if (dist <= 0.85 && e.attackCooldown <= 0) {
+          // 近戰攻擊玩家
+          player.health = Math.max(0, player.health - (12 + state.wave * 2));
+          e.attackCooldown = 1.15;
+          state.shake = 9;
+          ui.damageFlash.style.opacity = '1';
+          setTimeout(() => { ui.damageFlash.style.opacity = '0'; }, 180);
+          audio.playZombieHit();
+          if (player.health <= 0) {
+            triggerGameOver();
+          }
+          updateHUD();
+        }
+      }
+
+      // Silent Hill 靜電干擾
+      const radioIntensity = nearestEnemyDist < 7 ? (1 - nearestEnemyDist / 7) : 0;
+      audio.setRadioIntensity(radioIntensity);
+      ui.radioState.textContent = radioIntensity > 0.55 ? '強烈干擾' : (radioIntensity > 0.1 ? '雜訊' : '靜音');
+      ui.radioState.style.color = radioIntensity > 0.55 ? '#d9534f' : (radioIntensity > 0.1 ? '#d4b85e' : '#7b8a52');
+      drawRadioWave(radioIntensity);
+      drawECG();
+
+      // 更新粒子
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 320 * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      ui.staminaFill.style.width = `${player.stamina}%`;
+    }
+
+    function triggerGameOver() {
+      state.gameOver = true;
+      state.running = false;
+      audio.setRadioIntensity(0);
+      if (document.pointerLockElement) document.exitPointerLock();
+      ui.finalSector.textContent = ui.sectorLabel.textContent;
+      ui.finalKills.textContent = state.kills;
+      ui.gameoverScreen.classList.remove('hidden');
+      ui.pauseBtn.classList.add('hidden');
+    }
+
+    function updateHUD() {
+      const w = player.ammo[player.weapon];
+      ui.weaponName.textContent = player.weapon === 1 ? '生鏽手槍 [1]' : '老舊散彈槍 [2]';
+      ui.ammoMag.textContent = w.mag;
+      ui.ammoReserve.textContent = w.reserve;
+      ui.killCount.textContent = state.kills;
+      ui.killGoal.textContent = state.killGoal;
+      ui.healthNum.textContent = `${Math.ceil(player.health)}%`;
+
+      if (player.health > 65) {
+        ui.healthStatus.textContent = 'FINE';
+        ui.healthStatus.style.color = '#7ee063';
+      } else if (player.health > 30) {
+        ui.healthStatus.textContent = 'CAUTION';
+        ui.healthStatus.style.color = '#e0b84b';
+      } else {
+        ui.healthStatus.textContent = 'DANGER';
+        ui.healthStatus.style.color = '#d9382e';
+      }
+    }
+
+    // --- 心電圖 (ECG) 與收音機波形繪製 ---
+    let ecgPhase = 0;
+    function drawECG() {
+      const w = ecgCanvas.width;
+      const h = ecgCanvas.height;
+      ecgCtx.fillStyle = '#060905';
+      ecgCtx.fillRect(0, 0, w, h);
+
+      const color = player.health > 65 ? '#75d65c' : (player.health > 30 ? '#dfb343' : '#d6362c');
+      ecgCtx.strokeStyle = color;
+      ecgCtx.lineWidth = 1.6;
+      ecgCtx.beginPath();
+
+      const speed = player.health > 65 ? 0.09 : (player.health > 30 ? 0.14 : 0.22);
+      ecgPhase += speed;
+
+      for (let x = 0; x < w; x++) {
+        const t = (x * 0.08 + ecgPhase) % (Math.PI * 2);
+        let y = h / 2;
+        if (t > 2.6 && t < 3.0) y -= 5;
+        else if (t >= 3.0 && t < 3.2) y += 8;
+        else if (t >= 3.2 && t < 3.45) y -= 12;
+        else if (t >= 3.45 && t < 3.7) y += 5;
+        if (x === 0) ecgCtx.moveTo(x, y);
+        else ecgCtx.lineTo(x, y);
+      }
+      ecgCtx.stroke();
+    }
+
+    function drawRadioWave(intensity) {
+      const w = radioCanvas.width;
+      const h = radioCanvas.height;
+      radioCtx.fillStyle = '#060905';
+      radioCtx.fillRect(0, 0, w, h);
+
+      radioCtx.strokeStyle = intensity > 0.55 ? '#d9534f' : '#9fb063';
+      radioCtx.lineWidth = 1.2;
+      radioCtx.beginPath();
+      for (let x = 0; x < w; x += 2) {
+        const amp = 1 + intensity * 12;
+        const y = h / 2 + (Math.random() - 0.5) * amp * 2;
+        if (x === 0) radioCtx.moveTo(x, y);
+        else radioCtx.lineTo(x, y);
+      }
+      radioCtx.stroke();
+    }
+
+    // --- 核心 2.5D Raycasting 渲染引擎 ---
+    const zBuffer = new Float32Array(INTERNAL_W);
+
+    function renderScene() {
+      const shakeX = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
+      const shakeY = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
+      ctx.save();
+      ctx.translate(shakeX, shakeY);
+
+      // 1. 天花板與地板 (病態暗黃綠漸層 + 迷霧)
+      const ceilGrad = ctx.createLinearGradient(0, 0, 0, INTERNAL_H / 2);
+      ceilGrad.addColorStop(0, '#0a0e08');
+      ceilGrad.addColorStop(1, '#1b2214');
+      ctx.fillStyle = ceilGrad;
+      ctx.fillRect(0, 0, INTERNAL_W, INTERNAL_H / 2);
+
+      const floorGrad = ctx.createLinearGradient(0, INTERNAL_H / 2, 0, INTERNAL_H);
+      floorGrad.addColorStop(0, '#181e12');
+      floorGrad.addColorStop(1, '#090c07');
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, INTERNAL_H / 2, INTERNAL_W, INTERNAL_H / 2);
+
+      // 2. Raycasting 牆壁繪製
+      for (let x = 0; x < INTERNAL_W; x++) {
+        const cameraX = 2 * x / INTERNAL_W - 1;
+        const rayDirX = player.dirX + player.planeX * cameraX;
+        const rayDirY = player.dirY + player.planeY * cameraX;
+
+        let mapX = Math.floor(player.x);
+        let mapY = Math.floor(player.y);
+
+        const deltaDistX = rayDirX === 0 ? 1e30 : Math.abs(1 / rayDirX);
+        const deltaDistY = rayDirY === 0 ? 1e30 : Math.abs(1 / rayDirY);
+
+        let stepX, stepY, sideDistX, sideDistY;
+        if (rayDirX < 0) {
+          stepX = -1;
+          sideDistX = (player.x - mapX) * deltaDistX;
+        } else {
+          stepX = 1;
+          sideDistX = (mapX + 1.0 - player.x) * deltaDistX;
+        }
+        if (rayDirY < 0) {
+          stepY = -1;
+          sideDistY = (player.y - mapY) * deltaDistY;
+        } else {
+          stepY = 1;
+          sideDistY = (mapY + 1.0 - player.y) * deltaDistY;
+        }
+
+        let hit = 0;
+        let side = 0;
+        while (hit === 0) {
+          if (sideDistX < sideDistY) {
+            sideDistX += deltaDistX;
+            mapX += stepX;
+            side = 0;
+          } else {
+            sideDistY += deltaDistY;
+            mapY += stepY;
+            side = 1;
+          }
+          if (mapX < 0 || mapX >= MAP_SIZE || mapY < 0 || mapY >= MAP_SIZE) {
+            hit = 1;
+            break;
+          }
+          if (worldMap[mapY][mapX] > 0) hit = worldMap[mapY][mapX];
+        }
+
+        const perpWallDist = Math.max(0.1, side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
+        zBuffer[x] = perpWallDist;
+
+        const lineHeight = Math.floor(INTERNAL_H / perpWallDist);
+        const bobOffset = Math.sin(player.bobPhase) * 3;
+        const drawStart = Math.floor(-lineHeight / 2 + INTERNAL_H / 2 + bobOffset);
+
+        let wallX = side === 0 ? player.y + perpWallDist * rayDirY : player.x + perpWallDist * rayDirX;
+        wallX -= Math.floor(wallX);
+        const texX = Math.floor(wallX * TEX_SIZE);
+        const tex = wallTextures[hit] || wallTextures[1];
+
+        ctx.drawImage(tex, texX, 0, 1, TEX_SIZE, x, drawStart, 1, lineHeight);
+
+        // Silent Hill 壓迫感距離霧 + 閃爍燈光 + 槍口閃光照亮
+        const flashBoost = state.muzzleFlash > 0 ? 0.35 : 0;
+        const sideDark = side === 1 ? 0.22 : 0;
+        const fog = Math.min(0.95, Math.max(0, (perpWallDist / 10.5) + sideDark - flashBoost + (1 - state.flickerLight) * 0.45));
+        ctx.fillStyle = `rgba(18, 24, 14, ${fog})`;
+        ctx.fillRect(x, drawStart, 1, lineHeight);
+      }
+
+      // 3. 繪製 2D Sprite (殭屍與道具) 依距離由遠到近排序
+      const sprites = [];
+      for (const e of enemies) {
+        sprites.push({ kind: 'enemy', data: e, dist: Math.hypot(e.x - player.x, e.y - player.y) });
+      }
+      for (const it of items) {
+        sprites.push({ kind: 'item', data: it, dist: Math.hypot(it.x - player.x, it.y - player.y) });
+      }
+      sprites.sort((a, b) => b.dist - a.dist);
+
+      for (const sp of sprites) {
+        drawSprite(sp);
+      }
+
+      // 4. 繪製噴血粒子
+      for (const p of particles) {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 3, 3);
+      }
+
+      // 5. 繪製第一人稱武器 (老舊手槍 / 散彈槍)
+      drawWeapon();
+
+      ctx.restore();
+    }
+
+    function drawSprite(sp) {
+      const obj = sp.data;
+      const sx = obj.x - player.x;
+      const sy = obj.y - player.y;
+      const invDet = 1.0 / (player.planeX * player.dirY - player.dirX * player.planeY);
+      const transformX = invDet * (player.dirY * sx - player.dirX * sy);
+      const transformY = invDet * (-player.planeY * sx + player.planeX * sy);
+      if (transformY <= 0.15) return;
+
+      const screenX = Math.floor((INTERNAL_W / 2) * (1 + transformX / transformY));
+      if (screenX < -60 || screenX > INTERNAL_W + 60) return;
+      if (zBuffer[Math.max(0, Math.min(INTERNAL_W - 1, screenX))] < transformY) return;
+
+      const spriteH = Math.abs(Math.floor(INTERNAL_H / transformY));
+      const bob = Math.sin(player.bobPhase) * 3;
+      const baseY = INTERNAL_H / 2 + bob;
+
+      if (sp.kind === 'item') {
+        const ih = spriteH * 0.34;
+        const iw = ih * 0.9;
+        const iy = baseY + spriteH * 0.25 + Math.sin(obj.bob) * 3;
+        ctx.save();
+        if (obj.type === 'med') {
+          ctx.fillStyle = '#c8d6a8';
+          ctx.fillRect(screenX - iw / 2, iy, iw, ih);
+          ctx.fillStyle = '#991e1e';
+          ctx.fillRect(screenX - iw * 0.15, iy + ih * 0.2, iw * 0.3, ih * 0.6);
+          ctx.fillRect(screenX - iw * 0.3, iy + ih * 0.35, iw * 0.6, ih * 0.3);
+        } else if (obj.type === 'ammo') {
+          ctx.fillStyle = '#475232';
+          ctx.fillRect(screenX - iw / 2, iy, iw, ih * 0.75);
+          ctx.fillStyle = '#b8a052';
+          ctx.fillRect(screenX - iw * 0.4, iy + ih * 0.2, iw * 0.8, ih * 0.15);
+        } else {
+          ctx.fillStyle = '#382a20';
+          ctx.fillRect(screenX - iw * 0.9, iy + ih * 0.3, iw * 1.8, ih * 0.35);
+          ctx.fillStyle = '#5c6158';
+          ctx.fillRect(screenX - iw * 0.3, iy + ih * 0.22, iw * 1.1, ih * 0.22);
+        }
+        ctx.restore();
+        return;
+      }
+
+      // 腐爛殭屍像素繪製
+      const e = obj;
+      const w = spriteH * 0.52;
+      const h = e.state === 'dead' ? spriteH * 0.22 : spriteH * 0.86;
+      const sway = e.state === 'walk' ? Math.sin(e.animPhase) * (w * 0.08) : 0;
+      const topY = e.state === 'dead' ? baseY + spriteH * 0.28 : baseY - h * 0.45;
+
+      ctx.save();
+      const hurtFlash = e.hurtTimer > 0;
+      const skinColor = hurtFlash ? '#f0e6c8' : (e.variant === 0 ? '#5c6b48' : '#635c47');
+      const clothColor = hurtFlash ? '#e0b8b0' : '#2d3326';
+      const bloodColor = '#6b1210';
+
+      if (e.state === 'dead') {
+        // 倒地屍體
+        ctx.fillStyle = clothColor;
+        ctx.fillRect(screenX - w * 0.8, topY, w * 1.6, h * 0.6);
+        ctx.fillStyle = skinColor;
+        ctx.fillRect(screenX - w * 0.9, topY + h * 0.1, w * 0.4, h * 0.45);
+        ctx.fillStyle = bloodColor;
+        ctx.fillRect(screenX - w * 0.6, topY + h * 0.3, w * 1.2, h * 0.4);
+      } else {
+        // 身體 / 破爛病服
+        ctx.fillStyle = clothColor;
+        ctx.fillRect(screenX - w * 0.38 + sway, topY + h * 0.28, w * 0.76, h * 0.48);
+        // 血污
+        ctx.fillStyle = bloodColor;
+        ctx.fillRect(screenX - w * 0.2 + sway, topY + h * 0.32, w * 0.38, h * 0.24);
+        // 腐爛頭部
+        ctx.fillStyle = skinColor;
+        ctx.fillRect(screenX - w * 0.22 + sway, topY, w * 0.44, h * 0.26);
+        // 雙眼 (暗黑空洞微光)
+        ctx.fillStyle = '#0d0f09';
+        ctx.fillRect(screenX - w * 0.13 + sway, topY + h * 0.08, w * 0.08, h * 0.05);
+        ctx.fillRect(screenX + w * 0.05 + sway, topY + h * 0.08, w * 0.08, h * 0.05);
+        // 伸長雙臂
+        ctx.fillStyle = skinColor;
+        ctx.fillRect(screenX - w * 0.56 + sway, topY + h * 0.3 + Math.sin(e.animPhase) * 3, w * 0.18, h * 0.32);
+        ctx.fillRect(screenX + w * 0.38 + sway, topY + h * 0.3 - Math.sin(e.animPhase) * 3, w * 0.18, h * 0.32);
+        // 雙腿
+        ctx.fillStyle = '#1f2419';
+        ctx.fillRect(screenX - w * 0.28, topY + h * 0.76, w * 0.2, h * 0.24);
+        ctx.fillRect(screenX + w * 0.08, topY + h * 0.76, w * 0.2, h * 0.24);
+      }
+
+      // 距離迷霧遮罩
+      const fog = Math.min(0.88, Math.max(0, transformY / 11));
+      ctx.fillStyle = `rgba(18, 24, 14, ${fog})`;
+      ctx.fillRect(screenX - w * 0.9, topY - 4, w * 1.8, h + 10);
+      ctx.restore();
+    }
+
+    function drawWeapon() {
+      const bobX = Math.cos(player.bobPhase * 0.5) * 6;
+      const bobY = Math.abs(Math.sin(player.bobPhase * 0.5)) * 7;
+      const recoilY = player.recoil * 22;
+      const reloadDrop = player.reloadTimer > 0 ? 48 : 0;
+      const cx = INTERNAL_W / 2 + bobX;
+      const baseY = INTERNAL_H + bobY + recoilY + reloadDrop;
+
+      // 槍口閃光
+      if (state.muzzleFlash > 0) {
+        ctx.fillStyle = '#f5f0a4';
+        ctx.beginPath();
+        ctx.arc(cx, baseY - 68, player.weapon === 2 ? 24 : 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 220, 120, 0.5)';
+        ctx.beginPath();
+        ctx.arc(cx, baseY - 68, player.weapon === 2 ? 36 : 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (player.weapon === 1) {
+        // 生鏽手槍
+        ctx.fillStyle = '#33382f';
+        ctx.fillRect(cx - 10, baseY - 56, 20, 56);
+        ctx.fillStyle = '#4c5246';
+        ctx.fillRect(cx - 7, baseY - 64, 14, 42);
+        ctx.fillStyle = '#22261f';
+        ctx.fillRect(cx - 3, baseY - 66, 6, 8);
+      } else {
+        // 老舊雙管散彈槍
+        ctx.fillStyle = '#3d2a1e';
+        ctx.fillRect(cx - 18, baseY - 38, 36, 40);
+        ctx.fillStyle = '#3e423b';
+        ctx.fillRect(cx - 14, baseY - 68, 12, 50);
+        ctx.fillRect(cx + 2, baseY - 68, 12, 50);
+        ctx.fillStyle = '#1b1d19';
+        ctx.fillRect(cx - 11, baseY - 70, 6, 6);
+        ctx.fillRect(cx + 5, baseY - 70, 6, 6);
+      }
+    }
+
+    // --- 主迴圈 ---
+    let lastTime = 0;
+    function gameLoop(timestamp) {
+      const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0.016);
+      lastTime = timestamp;
+
+      if (state.running && !state.paused && !state.gameOver) {
+        update(dt);
+        renderScene();
+      }
+      requestAnimationFrame(gameLoop);
+    }
+
+    // --- 事件監聽 ---
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (!state.running || state.gameOver) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        triggerShoot();
+      } else if (e.code === 'KeyR') {
+        startReload();
+      } else if (e.code === 'Digit1') {
+        player.weapon = 1;
+        player.reloadTimer = 0;
+        ui.reloadIndicator.classList.add('hidden');
+        updateHUD();
+      } else if (e.code === 'Digit2' && player.hasShotgun) {
+        player.weapon = 2;
+        player.reloadTimer = 0;
+        ui.reloadIndicator.classList.add('hidden');
+        updateHUD();
+      } else if (e.code === 'KeyP') {
+        togglePause();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (!state.running || state.paused || state.gameOver) return;
+      if (!document.pointerLockElement) {
+        canvas.requestPointerLock();
+      } else if (e.button === 0) {
+        triggerShoot();
+      }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!state.running || state.paused || state.gameOver) return;
+      if (document.pointerLockElement === canvas) {
+        rotatePlayer(e.movementX * 0.0028);
+      }
+    });
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+      audio.init();
+      audio.resume();
+      resetGame();
+      state.running = true;
+      ui.startScreen.classList.add('hidden');
+      ui.pauseBtn.classList.remove('hidden');
+      canvas.requestPointerLock();
+    });
+
+    function togglePause() {
+      if (state.gameOver || !state.running) return;
+      state.paused = !state.paused;
+      if (state.paused) {
+        ui.pauseScreen.classList.remove('hidden');
+        if (document.pointerLockElement) document.exitPointerLock();
+      } else {
+        ui.pauseScreen.classList.add('hidden');
+        canvas.requestPointerLock();
+      }
+    }
+
+    ui.pauseBtn.addEventListener('click', togglePause);
+    document.getElementById('resume-btn').addEventListener('click', togglePause);
+    document.getElementById('restart-from-pause-btn').addEventListener('click', () => {
+      resetGame();
+      ui.pauseScreen.classList.add('hidden');
+      canvas.requestPointerLock();
+    });
+    document.getElementById('retry-btn').addEventListener('click', () => {
+      resetGame();
+      state.running = true;
+      ui.gameoverScreen.classList.add('hidden');
+      ui.pauseBtn.classList.remove('hidden');
+      canvas.requestPointerLock();
+    });
+
+    ui.audioBtn.addEventListener('click', () => {
+      audio.init();
+      const on = audio.toggle();
+      ui.audioBtn.textContent = on ? '🔊 音效：開啟' : '🔇 音效：關閉';
+    });
+
+    // 啟動貼圖與渲染迴圈
+    window.onload = () => {
+      generateWallTextures();
+      loadLevel(1);
+      renderScene();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
